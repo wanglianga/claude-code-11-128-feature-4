@@ -1,14 +1,19 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLab } from './state/useLab'
 import { TableCanvas } from './components/TableCanvas'
 import { Toolbar } from './components/Toolbar'
 import { Sidebar } from './components/Sidebar'
+import { MultiBallView } from './components/MultiBallView'
+
+type AppMode = 'single' | 'multi'
 
 export function App() {
   const lab = useLab()
+  const [mode, setMode] = useState<AppMode>('single')
 
-  // Keyboard shortcuts for the primary playback actions.
+  // Keyboard shortcuts for the primary playback actions (single-ball mode).
   useEffect(() => {
+    if (mode !== 'single') return
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
@@ -30,7 +35,7 @@ export function App() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [lab])
+  }, [lab, mode])
 
   const shot = useMemo(
     () =>
@@ -54,27 +59,51 @@ export function App() {
           <div className="brand-mark" aria-hidden />
           <div>
             <h1>Marble Lab</h1>
-            <p>质点弹珠 · 关卡编辑与试玩台</p>
+            <p>弹珠物理实验室 · 质点单球 / 半径多球</p>
           </div>
         </div>
-        <div className="level-tabs">
-          {lab.levels.map((level) => (
-            <button
-              key={level.id}
-              className={`level-tab ${level.id === lab.activeId ? 'active' : ''}`}
-              onClick={() => lab.selectLevel(level.id)}
-              title={level.description}
-            >
-              <span className="tab-dot" />
-              {level.name}
-              <span className="tiny">v{level.version}</span>
-            </button>
-          ))}
-        </div>
-        <div className="header-actions">
-          <button className="btn small" onClick={() => void lab.resetWorkspace()} title="恢复内置示例关卡">
-            恢复示例
+        <div className="mode-switch" role="tablist" aria-label="模式切换">
+          <button
+            className={`mode-btn ${mode === 'single' ? 'active' : ''}`}
+            onClick={() => setMode('single')}
+            role="tab"
+            aria-selected={mode === 'single'}
+            title="无半径质点单球：线段端点未定、宽相对比、存档"
+          >
+            质点单球
           </button>
+          <button
+            className={`mode-btn ${mode === 'multi' ? 'active' : ''}`}
+            onClick={() => setMode('multi')}
+            role="tab"
+            aria-selected={mode === 'multi'}
+            title="正半径/正质量多球：胶囊法线、球-球冲量、队列调度"
+          >
+            多球半径
+          </button>
+        </div>
+        {mode === 'single' && (
+          <div className="level-tabs">
+            {lab.levels.map((level) => (
+              <button
+                key={level.id}
+                className={`level-tab ${level.id === lab.activeId ? 'active' : ''}`}
+                onClick={() => lab.selectLevel(level.id)}
+                title={level.description}
+              >
+                <span className="tab-dot" />
+                {level.name}
+                <span className="tiny">v{level.version}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="header-actions">
+          {mode === 'single' && (
+            <button className="btn small" onClick={() => void lab.resetWorkspace()} title="恢复内置示例关卡">
+              恢复示例
+            </button>
+          )}
         </div>
       </header>
 
@@ -88,6 +117,7 @@ export function App() {
         </div>
       )}
 
+      {mode === 'single' ? (
       <main className="main">
         <div className="stage-wrap">
           <Toolbar
@@ -175,8 +205,11 @@ export function App() {
           onToast={lab.showToast}
         />
       </main>
+      ) : (
+        <MultiBallView />
+      )}
 
-      {lab.toast && (
+      {mode === 'single' && lab.toast && (
         <div className={`toast ${lab.toast.kind === 'error' ? 'error' : lab.toast.kind === 'ok' ? 'ok' : ''}`} onClick={lab.dismissToast}>
           {lab.toast.text}
         </div>

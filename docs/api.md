@@ -31,6 +31,47 @@ function restoreSession(save: SaveRecord, phase: PlayPhase): ShotSession
 function compareBroadPhases(level: Level, options?: Partial<EngineOptions>): ComparisonReport
 ```
 
+## 多球半径模式（src/physics/multiball.ts，feature-4）
+
+与单球质点引擎并行的半径/质量多球事件驱动核心，UI 入口为顶部「多球半径」模式（`src/components/MultiBallView.tsx` + `src/state/useMultiBall.ts`）。
+
+```ts
+// 文档与运行时
+interface BallSpec { id: string; name?: string; color?: string; radius: number; mass: number; x: number; y: number; vx: number; vy: number }
+interface MultiBallDoc { id: string; name: string; description?: string; table: Table; balls: BallSpec[] }
+
+// 校验（error 阻止发射；warning 如“出口小于球，无法吸收”仅编辑提示）
+function validateMultiBallDoc(doc: MultiBallDoc): MbValidationIssue[]
+
+// 纯几何
+function rayCapsule(origin: Vec2, vel: Vec2, seg: SegmentEntity, ballRadius: number): CapsuleHit | null
+  // 球心 vs 线段半径外扩胶囊；feature: 'side' | 'cap-a' | 'cap-b'；圆帽法线=端点→球心
+function rayExpandedDisc(origin, vel, disc: DiscEntity, ballRadius): CapsuleHit | null
+  // 球心 vs 圆盘：碰撞圆半径 = disc.radius + ballRadius
+function rayExitAbsorb(origin, vel, exit: { center: Vec2; radius: number }, ballRadius): CircleHit | null
+  // 整球吸收阈值圆半径 = exit.radius - ballRadius；<=0 返回 null
+function ballPairEvent(a: Ball, b: Ball): { t: number; n: Vec2 } | null  // n 从 a 指向 b
+function resolveBallImpulse(v1: Vec2, m1: number, v2: Vec2, m2: number, n: Vec2): ImpulseResult
+  // s=(v1-v2)·n；s>0 时 J=2s/(1/m1+1/m2)，v1-=(J/m1)n，v2+=(J/m2)n
+
+// 模拟器：strategy 'queue'（轨迹代号 gen 候选队列，旧候选按代号失效）
+//          | 'recompute'（每次接触后全量重求，用于交叉校验/工作量对比）
+class MultiBallSim {
+  time: number; status: 'flying' | 'undetermined' | 'won' | 'contact-limit'
+  balls: Ball[]; contacts: MbContact[]; undetermined: MbUndetermined | null
+  stats: MbStats; queue: QueuedEvent[]
+  advance(dt: number): MbAdvanceReport   // 固定量子推进，事件按精确时刻解析
+  stepEvent(): ProcessOutcome            // 解析下一个事件（测试逐球核对用）
+  pruneStale(): number                   // 丢弃 gen 过期/吸收球候选并计数
+  snapshot(): MbSnapshot
+}
+
+// 双调度同文档对跑：工作量 + 接触序列/时刻 + 逐量子球位一致性
+function compareSchedulers(doc: MultiBallDoc, opts?: { tick?: number; horizon?: number; maxSteps?: number }): SchedulerComparison
+```
+
+关键规则常量复用单球引擎的 `CONTACT_TIME_TOLERANCE = 1e-9`：同一容差窗内出现 ≥2 个独立约束键时 `status='undetermined'` 并列出候选，不按遍历顺序强套两两冲量。
+
 ## IndexedDB（src/storage）
 
 ```ts
